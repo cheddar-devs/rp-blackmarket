@@ -1,35 +1,35 @@
-// src/app/(public)/page.tsx
+// src/app/page.tsx
 import Image from "next/image";
 import { cookies } from "next/headers";
 import { getDb } from "../lib/db";
 import { getServerSession } from "next-auth";
 import { authOptions } from "../lib/auth";
-import ScheduleVisitButton from "../../components/ScheduleVisitButton";
-import DeletePetButton from "@/components/DeletePetButton";
+import DeleteItemButton from "@/components/DeleteItemButton";
 import { revalidatePath } from "next/cache";
+import Link from "next/link";
 
-type Pet = {
+type Item = {
   _id: string;
   name: string;
-  species: string;
-  breed?: string | null;
-  age?: string | null;
-  notes?: string | null;
+  category: string;
+  rarity?: string | null;
+  price?: string | null;
+  description?: string | null;
   photoUrl?: string | null;
-  status: "AVAILABLE" | "RESERVED" | "ADOPTED";
+  status: "AVAILABLE" | "RESERVED" | "SOLD";
   createdAt?: string;
   updatedAt?: string;
 };
 
-type Role = "USER" | "EMPLOYEE" | "ADMIN";
+type Role = "USER" | "ADMIN";
 
 export const dynamic = "force-dynamic";
 
 /* ---------- helpers ---------- */
-async function getPets(): Promise<Pet[]> {
+async function getItems(): Promise<Item[]> {
   const db = await getDb();
   const docs = await db
-    .collection("pets")
+    .collection("items")
     .aggregate([
       { $match: { status: { $in: ["AVAILABLE", "RESERVED"] } } },
       { $addFields: { sortKey: { $cond: [{ $eq: ["$status", "AVAILABLE"] }, 0, 1] } } },
@@ -41,10 +41,10 @@ async function getPets(): Promise<Pet[]> {
   return docs.map((d: any) => ({
     _id: String(d._id),
     name: d.name,
-    species: d.species,
-    breed: d.breed ?? null,
-    age: d.age ?? null,
-    notes: d.notes ?? null,
+    category: d.category,
+    rarity: d.rarity ?? null,
+    price: d.price ?? null,
+    description: d.description ?? null,
     photoUrl: d.photoUrl ?? null,
     status: d.status,
     createdAt: d.createdAt,
@@ -63,6 +63,12 @@ async function isUnlocked() {
   return c === "1";
 }
 
+async function isHacked() {
+  const cookieStore = await cookies();
+  const h = cookieStore.get("bm_hacked")?.value;
+  return h === "1";
+}
+
 /* ---------- server action ---------- */
 export async function unlockSite(formData: FormData) {
   "use server";
@@ -77,52 +83,42 @@ export async function unlockSite(formData: FormData) {
 }
 
 /* ---------- UI bits ---------- */
-function PetCard({
-  pet,
-  canSchedule,
+function ItemCard({
+  item,
   canDelete,
 }: {
-  pet: Pet;
-  canSchedule: boolean;
+  item: Item;
   canDelete: boolean;
 }) {
   return (
-    <li className={`card ${pet.status === "RESERVED" ? "card--reserved" : ""}`} style={{ position: "relative" }}>
-      {canDelete && <DeletePetButton petId={pet._id} petName={pet.name} />}
+    <li className={`card ${item.status === "RESERVED" ? "card--reserved" : ""}`}>
+      {canDelete && <DeleteItemButton itemId={item._id} itemName={item.name} />}
 
       <div className="thumb">
-        {pet.photoUrl ? (
-          <Image src={pet.photoUrl} alt={pet.name} fill style={{ objectFit: "cover" }} />
+        {item.photoUrl ? (
+          <Image src={item.photoUrl} alt={item.name} fill style={{ objectFit: "cover" }} />
         ) : (
-          <div style={{ width: "100%", height: "100%", display: "grid", placeItems: "center", color: "#6b7280" }}>
-            no photo
-          </div>
+          <div className="thumb-placeholder">no photo</div>
         )}
       </div>
 
       <div className="meta">
         <div className="titleRow">
-          <span className="title">{pet.name}</span>
-          {pet.status === "AVAILABLE" ? (
+          <span className="title">{item.name}</span>
+          {item.status === "AVAILABLE" ? (
             <span className="badge badge--ok">Available</span>
           ) : (
-            <span className="badge badge--warn">On Hold</span>
+            <span className="badge badge--warn">Reserved</span>
           )}
         </div>
 
         <div className="muted">
-          {pet.species}
-          {pet.breed ? ` • ${pet.breed}` : ""}
-          {pet.age ? ` • ${pet.age}` : ""}
+          {item.category}
+          {item.rarity ? ` • ${item.rarity}` : ""}
+          {item.price ? ` • ${item.price}` : ""}
         </div>
 
-        {pet.notes && <div title={pet.notes}>{pet.notes}</div>}
-
-        {canSchedule && (
-          <div style={{ marginTop: 12 }}>
-            <ScheduleVisitButton petId={pet._id} petName={pet.name} />
-          </div>
-        )}
+        {item.description && <div title={item.description}>{item.description}</div>}
       </div>
     </li>
   );
@@ -131,86 +127,47 @@ function PetCard({
 /* ---------- page ---------- */
 export default async function Home() {
   const unlocked = await isUnlocked();
+  const hacked = await isHacked();
 
-  if (!unlocked) {
+  if (!unlocked && !hacked) {
     // Big, dramatic access panel
     return (
-      <div
-        style={{
-          minHeight: "calc(100dvh - 120px)",
-          display: "grid",
-          placeItems: "center",
-        }}
-      >
-        <div
-          className="card"
-          style={{
-            width: "min(820px, 92vw)",
-            padding: 28,
-            borderRadius: 18,
-            background:
-              "radial-gradient(600px 300px at 10% -20%, rgba(163,230,53,.18), transparent 60%), radial-gradient(800px 500px at 120% 20%, rgba(34,197,94,.14), transparent 55%), linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.03))",
-            boxShadow: "0 40px 120px rgba(0,0,0,.5), inset 0 0 0 1px rgba(163,230,53,.12)",
-            display: "grid",
-            gridTemplateColumns: "120px 1fr",
-            gap: 22,
-            alignItems: "center",
-          }}
-        >
-          <div
-            style={{
-              width: 120,
-              height: 120,
-              borderRadius: 16,
-              display: "grid",
-              placeItems: "center",
-              background: "linear-gradient(135deg, var(--brand), var(--brand-2))",
-              color: "#0a0f0a",
-              fontSize: 56,
-              fontWeight: 900,
-              boxShadow: "var(--ring)",
-              userSelect: "none",
-            }}
-            aria-hidden
-          >
+      <div className="access-wrapper">
+        <div className="access-panel">
+          <div className="access-logo" aria-hidden="true">
             ☠️
           </div>
 
-          <div>
-            <div
-              style={{
-                fontSize: 42,
-                lineHeight: 1.05,
-                fontWeight: 900,
-                letterSpacing: ".4px",
-                marginBottom: 8,
-                textShadow: "0 2px 24px rgba(34,197,94,.25)",
-              }}
-            >
-              ACCESS GATE • BLACK&nbsp;ARK
+          <div className="access-content">
+            <div className="access-title">
+              THE BLACK ARK
             </div>
-            <p className="muted" style={{ marginTop: 4, marginBottom: 18 }}>
-              Enter the shared passcode to unlock the market (RP / for fun).
+            <p className="muted access-description">
+              Underground marketplace • High-value contraband • Enter passcode to access
             </p>
 
-            <form action={unlockSite} style={{ display: "flex", gap: 10, alignItems: "center" }}>
+            <form action={unlockSite} className="access-form">
               <input
                 id="passcode"
                 name="passcode"
                 type="password"
-                placeholder="Enter passcode"
-                className="input"
+                placeholder="Enter access code"
+                className="input access-input"
                 autoComplete="off"
                 required
-                style={{ flex: 1, height: 44, fontSize: 16 }}
               />
-              <button className="btn btn--primary" type="submit" style={{ height: 44, paddingInline: 16, fontSize: 16 }}>
-                Enter
+              <button className="btn btn--primary access-button" type="submit">
+                ENTER
               </button>
             </form>
 
-            <div className="muted" style={{ marginTop: 10, fontSize: 12 }}>
-              Set <code>BLACKMARKET_BASE_PASSWORD</code> (or <code>SITE_PASSWORD</code>) in your env.
+            <div className="access-footer">
+              <div className="muted access-hint">
+                Set <code>BLACKMARKET_BASE_PASSWORD</code> in your env
+              </div>
+              <Link href="/hack" className="muted access-link">
+                or try something else...
+              </Link>
             </div>
           </div>
         </div>
@@ -219,51 +176,56 @@ export default async function Home() {
   }
 
   // Unlocked: show inventory
-  const [pets, role] = await Promise.all([getPets(), getRole()]);
-  const canSchedule = role === "EMPLOYEE" || role === "ADMIN";
+  const [items, role] = await Promise.all([getItems(), getRole()]);
   const canDelete = role === "ADMIN";
-  const available = pets.filter((p) => p.status === "AVAILABLE");
-  const reserved = pets.filter((p) => p.status === "RESERVED");
+  const available = items.filter((i) => i.status === "AVAILABLE");
+  const reserved = items.filter((i) => i.status === "RESERVED");
 
   return (
     <>
-      <header>
-        <h1 className="h1" style={{ fontSize: 32 }}>
-          Inventory
-        </h1>
-        <p className="muted">
-          (RP demo) Items below are totally legitimate. On Hold = pending inspection & vibes.
+      <header className="inventory-header">
+        <div className="inventory-title-row">
+          <h1 className="h1 inventory-title">
+            Market Inventory
+          </h1>
+          {hacked && (
+            <span className="badge badge--hacked">
+              🔓 Hacked Access
+            </span>
+          )}
+        </div>
+        <p className="muted inventory-description">
+          High-value contraband and specialty items. All sales final. No refunds. No questions asked.
           <br />
-          <br />
-          <b>* Visuals may not match reality. Definitely not a trap.</b>
+          <span className="inventory-warning">⚠️ Descriptions may be intentionally vague. Buyer assumes all risk.</span>
         </p>
       </header>
 
-      <section style={{ marginTop: 18 }}>
+      <section className="section">
         <div className="sectionHead">
-          <h2 className="h2">Available ({available.length})</h2>
+          <h2 className="h2">Available Now ({available.length})</h2>
         </div>
         {available.length === 0 ? (
-          <p className="muted">Nothing available right now.</p>
+          <p className="muted empty-state">Market is currently empty. Check back soon.</p>
         ) : (
           <ul className="grid">
-            {available.map((p) => (
-              <PetCard key={p._id} pet={p} canSchedule={canSchedule} canDelete={canDelete} />
+            {available.map((i) => (
+              <ItemCard key={i._id} item={i} canDelete={canDelete} />
             ))}
           </ul>
         )}
       </section>
 
-      <section style={{ marginTop: 28 }}>
+      <section className="section--secondary">
         <div className="sectionHead">
-          <h2 className="h2">On Hold ({reserved.length})</h2>
+          <h2 className="h2">Reserved ({reserved.length})</h2>
         </div>
         {reserved.length === 0 ? (
-          <p className="muted">No holds currently.</p>
+          <p className="muted empty-state">No items currently reserved.</p>
         ) : (
           <ul className="grid">
-            {reserved.map((p) => (
-              <PetCard key={p._id} pet={p} canSchedule={false} canDelete={canDelete} />
+            {reserved.map((i) => (
+              <ItemCard key={i._id} item={i} canDelete={canDelete} />
             ))}
           </ul>
         )}

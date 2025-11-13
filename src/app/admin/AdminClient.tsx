@@ -3,133 +3,101 @@
 import GuardClient from "@/components/GuardClient";
 import { useState } from "react";
 
-const BREEDS = [
-  "Cat-Shaped",
-  "Husky",
-  "Poodle",
-  "Pug",
-  "Golden Retriever",
-  "Rottweiler",
-  "Australian Shepherd",
-  "Westy",
+const CATEGORIES = [
+  "Weapons",
+  "Electronics",
+  "Documents",
+  "Pharmaceuticals",
+  "Vehicles",
+  "Artifacts",
+  "Information",
+  "Services",
+  "Custom",
 ] as const;
 
-type SpeciesChoice = "Cat" | "Dog" | "Custom";
-type BreedChoice = typeof BREEDS[number] | "Custom" | "";
+const RARITIES = [
+  "Common",
+  "Uncommon",
+  "Rare",
+  "Epic",
+  "Legendary",
+] as const;
+
+type CategoryChoice = typeof CATEGORIES[number];
+type RarityChoice = typeof RARITIES[number] | "";
 
 export default function AdminClient() {
-  // Employees form state
-  const [discordId, setDiscordId] = useState("");
-  const [characterName, setCharacterName] = useState("");
-
-  // Pets form state
-  const [pet, setPet] = useState({
+  // Items form state
+  const [item, setItem] = useState({
     name: "",
-    species: "",   // actual value sent (from dropdown OR custom)
-    breed: "",     // actual value sent (from dropdown OR custom)
-    age: "",
-    notes: "",
+    category: "",
+    categoryCustom: "",
+    rarity: "",
+    price: "",
+    description: "",
     photoUrl: "",
   });
 
   // Dropdown state
-  const [speciesChoice, setSpeciesChoice] = useState<SpeciesChoice>("Cat");
-  const [speciesCustom, setSpeciesCustom] = useState<string>("");
-
-  const [breedChoice, setBreedChoice] = useState<BreedChoice>("");
-  const [breedCustom, setBreedCustom] = useState<string>("");
+  const [categoryChoice, setCategoryChoice] = useState<CategoryChoice | "Custom">("Weapons");
+  const [rarityChoice, setRarityChoice] = useState<RarityChoice>("");
 
   // UI state
   const [msg, setMsg] = useState<string | null>(null);
-  const [savingEmployee, setSavingEmployee] = useState(false);
-  const [savingPet, setSavingPet] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   function toast(t: string) {
     setMsg(t);
     window.setTimeout(() => setMsg(null), 2200);
   }
 
-  async function addEmployee(e: React.FormEvent) {
+  async function addItem(e: React.FormEvent) {
     e.preventDefault();
 
-    const body = {
-      discordId: discordId.trim(),
-      characterName: characterName.trim(),
-    };
+    // Resolve category from dropdown vs custom
+    const resolvedCategory =
+      categoryChoice === "Custom" ? item.categoryCustom.trim() : categoryChoice;
 
-    if (!/^\d{15,20}$/.test(body.discordId)) {
-      toast("Enter a valid Discord ID (15–20 digits).");
-      return;
-    }
-    if (!body.characterName) {
-      toast("Character Name is required.");
+    if (!item.name.trim() || !resolvedCategory) {
+      toast("Item name and category are required.");
       return;
     }
 
-    setSavingEmployee(true);
+    setSaving(true);
     try {
-      const r = await fetch("/api/admin/employees", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      if (!r.ok) {
-        const t = await r.text().catch(() => "");
-        toast(t || "Error adding employee");
-        return;
-      }
-      toast("Employee added/updated");
-      setDiscordId("");
-      setCharacterName("");
-    } finally {
-      setSavingEmployee(false);
-    }
-  }
-
-  async function addPet(e: React.FormEvent) {
-    e.preventDefault();
-
-    // Resolve what we’ll send based on dropdown vs custom states
-    const resolvedSpecies =
-      speciesChoice === "Custom" ? speciesCustom.trim() : speciesChoice;
-
-    const resolvedBreed =
-      breedChoice === "Custom" ? breedCustom.trim() : (breedChoice || "").trim();
-
-    if (!pet.name.trim() || !resolvedSpecies) {
-      toast("Pet name and species are required.");
-      return;
-    }
-
-    setSavingPet(true);
-    try {
-      const r = await fetch("/api/admin/pets", {
+      const r = await fetch("/api/admin/items", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: pet.name.trim(),
-          species: resolvedSpecies,
-          breed: resolvedBreed || undefined,
-          age: pet.age?.trim() || undefined,
-          notes: pet.notes?.trim() || undefined,
-          photoUrl: pet.photoUrl?.trim() || undefined,
+          name: item.name.trim(),
+          category: resolvedCategory,
+          rarity: rarityChoice || undefined,
+          price: item.price?.trim() || undefined,
+          description: item.description?.trim() || undefined,
+          photoUrl: item.photoUrl?.trim() || undefined,
         }),
       });
       if (!r.ok) {
         const t = await r.text().catch(() => "");
-        toast(t || "Error adding pet");
+        toast(t || "Error adding item");
         return;
       }
-      toast("Pet added");
+      toast("Item added to market");
 
-      // Reset everything to sensible defaults
-      setPet({ name: "", species: "", breed: "", age: "", notes: "", photoUrl: "" });
-      setSpeciesChoice("Cat");
-      setSpeciesCustom("");
-      setBreedChoice("");
-      setBreedCustom("");
+      // Reset form
+      setItem({ 
+        name: "", 
+        category: "", 
+        categoryCustom: "",
+        rarity: "", 
+        price: "", 
+        description: "", 
+        photoUrl: "" 
+      });
+      setCategoryChoice("Weapons");
+      setRarityChoice("");
     } finally {
-      setSavingPet(false);
+      setSaving(false);
     }
   }
 
@@ -137,7 +105,7 @@ export default function AdminClient() {
     <GuardClient>
       <main className="container" style={{ display: "grid", gap: 16 }}>
         <header className="sectionHead">
-          <h1 className="h1">Admin</h1>
+          <h1 className="h1">Black Market Admin</h1>
           {msg && (
             <div className="card" role="status" style={{ padding: "8px 10px" }}>
               <strong style={{ marginRight: 6 }}>✓</strong> {msg}
@@ -145,157 +113,93 @@ export default function AdminClient() {
           )}
         </header>
 
-        {/* Employees card */}
+        {/* Items card */}
         <section className="card" style={{ alignItems: "stretch", gap: 12 }}>
           <div className="meta" style={{ display: "grid", gap: 8 }}>
             <div className="titleRow">
-              <span className="title">Employees</span>
-              <span className="badge">Add / Update</span>
-            </div>
-            <p className="muted">
-              Grant employee access by Discord ID and store their character name.
-            </p>
-
-            <form onSubmit={addEmployee} className="formGrid">
-              <label className="field">
-                <span className="muted">Discord ID</span>
-                <input
-                  className="input"
-                  inputMode="numeric"
-                  placeholder="123456789012345678"
-                  value={discordId}
-                  onChange={(e) => setDiscordId(e.target.value)}
-                />
-              </label>
-
-              <label className="field">
-                <span className="muted">Character Name</span>
-                <input
-                  className="input"
-                  placeholder="Jane Doe"
-                  value={characterName}
-                  onChange={(e) => setCharacterName(e.target.value)}
-                />
-              </label>
-
-              <div className="actions">
-                <button className="btn btn--primary" disabled={savingEmployee}>
-                  {savingEmployee ? "Saving…" : "Add / Update Employee"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </section>
-
-        {/* Pets card */}
-        <section className="card" style={{ alignItems: "stretch", gap: 12 }}>
-          <div className="meta" style={{ display: "grid", gap: 8 }}>
-            <div className="titleRow">
-              <span className="title">Pets</span>
+              <span className="title">Market Items</span>
               <span className="badge">Add New</span>
             </div>
-            <p className="muted">Add adoptable pets to the catalog.</p>
+            <p className="muted">
+              Add contraband items to the black market inventory.
+            </p>
 
-            <form onSubmit={addPet} className="formGrid">
+            <form onSubmit={addItem} className="formGrid">
               <label className="field">
-                <span className="muted">Name</span>
+                <span className="muted">Item Name</span>
                 <input
                   className="input"
-                  placeholder="Mochi"
-                  value={pet.name}
-                  onChange={(e) => setPet((p) => ({ ...p, name: e.target.value }))}
+                  placeholder="Modified Assault Rifle"
+                  value={item.name}
+                  onChange={(e) => setItem((p) => ({ ...p, name: e.target.value }))}
                 />
               </label>
 
-              {/* Species */}
+              {/* Category */}
               <label className="field">
-                <span className="muted">Species</span>
+                <span className="muted">Category</span>
                 <select
                   className="input"
-                  value={speciesChoice}
+                  value={categoryChoice}
                   onChange={(e) => {
-                    const choice = e.target.value as SpeciesChoice;
-                    setSpeciesChoice(choice);
+                    const choice = e.target.value as CategoryChoice | "Custom";
+                    setCategoryChoice(choice);
                     if (choice === "Custom") {
-                      // Switch to custom entry mode
-                      setSpeciesCustom("");
-                      setPet((p) => ({ ...p, species: "" }));
+                      setItem((p) => ({ ...p, category: "", categoryCustom: "" }));
                     } else {
-                      // Chose Cat/Dog from dropdown
-                      setSpeciesCustom("");
-                      setPet((p) => ({ ...p, species: choice }));
+                      setItem((p) => ({ ...p, category: choice, categoryCustom: "" }));
                     }
                   }}
                 >
-                  <option value="Cat">Cat</option>
-                  <option value="Dog">Dog</option>
-                  <option value="Custom">Custom…</option>
-                </select>
-                {speciesChoice === "Custom" && (
-                  <input
-                    className="input"
-                    placeholder="Enter species"
-                    value={speciesCustom}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setSpeciesCustom(val);
-                      setPet((p) => ({ ...p, species: val }));
-                    }}
-                    style={{ marginTop: 8 }}
-                  />
-                )}
-              </label>
-
-              {/* Breed */}
-              <label className="field">
-                <span className="muted">Breed</span>
-                <select
-                  className="input"
-                  value={breedChoice}
-                  onChange={(e) => {
-                    const choice = e.target.value as BreedChoice;
-                    setBreedChoice(choice);
-                    if (choice === "Custom") {
-                      // Switch to custom entry mode
-                      setBreedCustom("");
-                      setPet((p) => ({ ...p, breed: "" }));
-                    } else {
-                      // Predefined or blank
-                      setBreedCustom("");
-                      setPet((p) => ({ ...p, breed: choice || "" }));
-                    }
-                  }}
-                >
-                  <option value="">— Select —</option>
-                  {BREEDS.map((b) => (
-                    <option key={b} value={b}>
-                      {b}
+                  {CATEGORIES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
                     </option>
                   ))}
                   <option value="Custom">Custom…</option>
                 </select>
-                {breedChoice === "Custom" && (
+                {categoryChoice === "Custom" && (
                   <input
                     className="input"
-                    placeholder="Enter breed"
-                    value={breedCustom}
+                    placeholder="Enter category"
+                    value={item.categoryCustom}
                     onChange={(e) => {
                       const val = e.target.value;
-                      setBreedCustom(val);
-                      setPet((p) => ({ ...p, breed: val }));
+                      setItem((p) => ({ ...p, categoryCustom: val, category: val }));
                     }}
                     style={{ marginTop: 8 }}
                   />
                 )}
               </label>
 
+              {/* Rarity */}
               <label className="field">
-                <span className="muted">Age</span>
+                <span className="muted">Rarity (optional)</span>
+                <select
+                  className="input"
+                  value={rarityChoice}
+                  onChange={(e) => {
+                    const choice = e.target.value as RarityChoice;
+                    setRarityChoice(choice);
+                    setItem((p) => ({ ...p, rarity: choice || "" }));
+                  }}
+                >
+                  <option value="">— None —</option>
+                  {RARITIES.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="field">
+                <span className="muted">Price</span>
                 <input
                   className="input"
-                  placeholder="Puppy / Adult"
-                  value={pet.age}
-                  onChange={(e) => setPet((p) => ({ ...p, age: e.target.value }))}
+                  placeholder="$50,000 or 500 BTC"
+                  value={item.price}
+                  onChange={(e) => setItem((p) => ({ ...p, price: e.target.value }))}
                 />
               </label>
 
@@ -304,25 +208,25 @@ export default function AdminClient() {
                 <input
                   className="input"
                   placeholder="https://…"
-                  value={pet.photoUrl}
-                  onChange={(e) => setPet((p) => ({ ...p, photoUrl: e.target.value }))}
+                  value={item.photoUrl}
+                  onChange={(e) => setItem((p) => ({ ...p, photoUrl: e.target.value }))}
                 />
               </label>
 
               <label className="field field--full">
-                <span className="muted">Notes</span>
+                <span className="muted">Description</span>
                 <textarea
                   className="input"
-                  placeholder="Temperament, medical notes, etc."
-                  value={pet.notes}
-                  onChange={(e) => setPet((p) => ({ ...p, notes: e.target.value }))}
+                  placeholder="Untraceable, high-grade materials, perfect condition..."
+                  value={item.description}
+                  onChange={(e) => setItem((p) => ({ ...p, description: e.target.value }))}
                   rows={4}
                 />
               </label>
 
               <div className="actions">
-                <button className="btn btn--primary" disabled={savingPet}>
-                  {savingPet ? "Saving…" : "Add Pet"}
+                <button className="btn btn--primary" disabled={saving}>
+                  {saving ? "Adding…" : "Add to Market"}
                 </button>
               </div>
             </form>
@@ -361,32 +265,21 @@ export default function AdminClient() {
           .input:hover,
           select.input:hover,
           textarea.input:hover {
-            border-color: rgba(163,230,53,0.25);
+            border-color: rgba(220,38,38,0.25);
             background: rgba(255,255,255,.06);
           }
 
           .input:focus,
           select.input:focus,
           textarea.input:focus {
-            border-color: rgba(124,156,255,0.55);
-            box-shadow: var(--ring);
+            border-color: rgba(239,68,68,0.55);
+            box-shadow: 0 0 0 2px rgba(220,38,38,.2), 0 10px 30px rgba(0,0,0,.4);
             background: rgba(255,255,255,.08);
           }
 
-          /* Dark dropdowns */
           select.input {
             appearance: none;
-            -webkit-appearance: none;
-            -moz-appearance: none;
             cursor: pointer;
-            background-color: var(--card);
-            color: var(--text);
-            background-image: linear-gradient(135deg, var(--brand), var(--brand-2));
-            background-repeat: no-repeat;
-            background-size: 14px 14px;
-            background-position: right 12px center;
-          }
-          select.input option {
             background-color: var(--card);
             color: var(--text);
           }
@@ -409,21 +302,15 @@ export default function AdminClient() {
 
           .card:hover {
             transform: translateY(-2px);
-            border-color: rgba(163,230,53,.25);
+            border-color: rgba(220,38,38,.25);
             box-shadow: 0 12px 28px rgba(0,0,0,.45),
-                        0 0 0 1px rgba(34,197,94,.18) inset;
+                        0 0 0 1px rgba(239,68,68,.18) inset;
           }
 
           .muted { color: var(--muted); }
 
           @media (max-width: 640px) {
             .formGrid { grid-template-columns: 1fr; }
-          }
-
-          /* Global override for stubborn OS dropdowns */
-          select, option {
-            background-color: var(--card) !important;
-            color: var(--text) !important;
           }
         `}</style>
       </main>

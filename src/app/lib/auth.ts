@@ -1,4 +1,4 @@
-// src/lib/auth.ts
+// src/app/lib/auth.ts
 import type { NextAuthOptions } from "next-auth"
 import DiscordProvider from "next-auth/providers/discord"
 import { getDb, nowIso } from "./db"
@@ -22,6 +22,9 @@ export const authOptions: NextAuthOptions = {
       const discordId = account.providerAccountId
       const isAdmin = ADMIN_IDS.includes(discordId)
 
+      // Only admins can sign in
+      if (!isAdmin) return false
+
       const username = (profile as any)?.username ?? null
       const avatar = (profile as any)?.avatar
         ? `https://cdn.discordapp.com/avatars/${discordId}/${(profile as any).avatar}.png`
@@ -30,10 +33,6 @@ export const authOptions: NextAuthOptions = {
       const db = await getDb()
       const existing = await db.collection("users").findOne({ discordId })
 
-      // Reject if not found AND not an env-admin
-      if (!existing && !isAdmin) return false
-
-      // If found, update some fields (NO UPSERT)
       if (existing) {
         await db.collection("users").updateOne(
           { discordId },
@@ -41,19 +40,27 @@ export const authOptions: NextAuthOptions = {
             $set: {
               username,
               avatarUrl: avatar,
-              // keep DB role authoritative; do not overwrite it with env role
+              role: "ADMIN",
               updatedAt: nowIso(),
             },
           }
         )
+      } else {
+        // Create new admin user
+        await db.collection("users").insertOne({
+          discordId,
+          username,
+          avatarUrl: avatar,
+          role: "ADMIN",
+          createdAt: nowIso(),
+          updatedAt: nowIso(),
+        })
       }
 
-      // Allow sign-in (admins can pass even without DB record; no auto-add)
       return true
     },
 
     async jwt({ token, account }) {
-      // Resolve discordId from the initial sign-in or existing token
       const discordId =
         account?.provider === "discord"
           ? account.providerAccountId
@@ -62,6 +69,13 @@ export const authOptions: NextAuthOptions = {
       if (!discordId) return token
 
       const isAdmin = ADMIN_IDS.includes(discordId)
+
+      if (!isAdmin) {
+        delete (token as any).discordId
+        delete (token as any).role
+        delete (token as any).userId
+        return token
+      }
 
       const db = await getDb()
       const user = await db.collection("users").findOne(
@@ -72,17 +86,10 @@ export const authOptions: NextAuthOptions = {
       if (user) {
         token.userId = String(user._id)
         ;(token as any).discordId = user.discordId
-        ;(token as any).role = user.role // DB role is source of truth when present
-      } else if (isAdmin) {
-        // Admin not in DB: allow with ADMIN role but no userId
+        ;(token as any).role = "ADMIN"
+      } else {
         ;(token as any).discordId = String(discordId)
         ;(token as any).role = "ADMIN"
-        delete (token as any).userId
-      } else {
-        // Shouldn't happen because signIn would have rejected, but be safe
-        delete (token as any).discordId
-        delete (token as any).role
-        delete (token as any).userId
       }
 
       return token

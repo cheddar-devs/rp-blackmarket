@@ -1,29 +1,29 @@
+// src/components/DeleteItemButton.tsx
 "use client";
 
 import * as React from "react";
 
-export default function DeletePetButton({ petId, petName }: { petId: string; petName: string }) {
+export default function DeleteItemButton({ itemId, itemName }: { itemId: string; itemName: string }) {
   const [loading, setLoading] = React.useState(false);
   const [err, setErr] = React.useState<string | null>(null);
 
   async function onDelete() {
     setErr(null);
-    if (!confirm(`Delete ${petName}? This cannot be undone.`)) return;
+    if (!confirm(`Delete "${itemName}" from market? This cannot be undone.`)) return;
 
     setLoading(true);
     try {
-      const r = await fetch(`/api/admin/pets/${encodeURIComponent(petId)}`, {
+      const r = await fetch(`/api/admin/items/${encodeURIComponent(itemId)}`, {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
       });
       if (!r.ok) {
         const t = await r.text().catch(() => "");
-        throw new Error(t || "Failed to delete pet");
+        throw new Error(t || "Failed to delete item");
       }
-      // simplest refresh for server-rendered list
       window.location.reload();
     } catch (e: any) {
-      setErr(e?.message || "Failed to delete pet");
+      setErr(e?.message || "Failed to delete item");
       setLoading(false);
     }
   }
@@ -47,7 +47,7 @@ export default function DeletePetButton({ petId, petName }: { petId: string; pet
         className="btn"
         onClick={onDelete}
         disabled={loading}
-        title={loading ? "Deleting…" : `Delete ${petName}`}
+        title={loading ? "Deleting…" : `Delete ${itemName}`}
         style={{
           borderColor: "rgba(255,255,255,.16)",
           background: "rgba(255,255,255,.06)",
